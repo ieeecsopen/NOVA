@@ -30,6 +30,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -122,12 +123,48 @@ def _capture_cmd(cmd: list[str]) -> str:
     return "unknown"
 
 
+def _git_is_dirty() -> bool | None:
+    try:
+        res = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0:
+            return bool(res.stdout.strip())
+    except Exception:
+        pass
+    return None
+
+
+def _file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        h.update(fh.read())
+    return h.hexdigest()[:16]
+
+
+def _workloads_sha256() -> str:
+    h = hashlib.sha256()
+    for name in sorted(os.listdir(WORKLOADS_DIR)):
+        full = os.path.join(WORKLOADS_DIR, name)
+        if os.path.isfile(full):
+            h.update(name.encode("utf-8"))
+            with open(full, "rb") as fh:
+                h.update(fh.read())
+    return h.hexdigest()[:16]
+
+
 def _environment_info() -> dict:
     cpu = platform.processor() or "unknown"
     if sys.platform == "darwin":
         brand = _capture_cmd(["sysctl", "-n", "machdep.cpu.brand_string"])
         if brand != "unknown":
             cpu = brand
+    codegen_path = os.path.join(
+        REPO_ROOT, "compiler", "nova_compiler", "codegen_c.py"
+    )
     return {
         "os": platform.platform(),
         "arch": platform.machine(),
@@ -135,6 +172,11 @@ def _environment_info() -> dict:
         "python": sys.version.split()[0],
         "clang": _capture_cmd(["clang", "--version"]),
         "git_commit": _capture_cmd(["git", "rev-parse", "--short", "HEAD"]),
+        "git_dirty": _git_is_dirty(),
+        "source_hashes": {
+            "codegen_c_sha256": _file_sha256(codegen_path),
+            "workloads_sha256": _workloads_sha256(),
+        },
     }
 
 
@@ -362,7 +404,7 @@ def render_markdown_report(summary: dict) -> str:
         "## Headline Findings",
         "",
         f"- **Static enforcement before codegen:** Omitting `! {{Clock}}` on a capability-using function (`{neg['file']}`) is rejected statically with **`{neg['diagnostic_code']}`** — zero runtime checks needed.",
-        f"- **Capability & effect erasure overhead:** Across 4 compute-heavy workloads, capability-tracked NOVA (`! {{Clock}}`) matched handwritten C99 (`clang -O2`) at **{avg_cap_vs_c:.2f}x** (within normal LLVM `-O2` code-layout variance), with a mean delta of **{avg_delta_pct:+.2f}%** vs. pure NOVA (`! {{}}`).",
+        f"- **Capability & effect erasure overhead:** Across 4 compute-heavy workloads, capability-tracked NOVA (`! {{Clock}}`) averaged **{avg_cap_vs_c:.2f}x** handwritten C99 (`clang -O2`), with a mean delta of **{avg_delta_pct:+.2f}%** vs. pure NOVA (`! {{}}`).",
         f"- **Native C backend vs. reference interpreter:** On identical capability-tracked `.nova` files, compiling via `nova build` ran **{min_speedup_eval:.0f}x–{max_speedup_eval:.0f}x faster** than pure in-process interpreter evaluation.",
         "",
         "## Tier A — Zero-Cost Capability & Effect Erasure (Native Binary vs. Handwritten C99)",
@@ -418,7 +460,8 @@ def render_markdown_report(summary: dict) -> str:
         f"- **OS:** {env['os']}",
         f"- **Compiler:** {env['clang']}",
         f"- **Python:** {env['python']}",
-        f"- **Git commit:** `{env['git_commit']}`",
+        f"- **Git commit:** `{env['git_commit']}` (`dirty={env['git_dirty']}`)",
+        f"- **Input hashes:** `codegen_c.py={env['source_hashes']['codegen_c_sha256']}`, `workloads={env['source_hashes']['workloads_sha256']}`",
         "",
         "```bash",
         "python3 benchmarks/erasure_bench.py",

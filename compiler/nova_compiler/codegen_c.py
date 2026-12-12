@@ -82,6 +82,11 @@ static inline nova_string nova_str_concat(nova_string s1, nova_string s2) {
 
 _SUPPORTED_TYPES = {"Int", "Bool", "String", "Unit"}
 _SUPPORTED_CAPS = {"Runtime", "Clock"}
+# Prelude string intrinsics have placeholder bodies in std/prelude.nova and
+# real implementations only in the reference interpreter (verifier/refspec/eval.py).
+_INTERPRETER_INTRINSICS = {"trim", "starts_with", "ends_with", "split"}
+_INT64_MIN = -(1 << 63)
+_INT64_MAX = (1 << 63) - 1
 
 
 class CCodeGen:
@@ -166,6 +171,8 @@ class CCodeGen:
                     raise CodegenUnsupported(f"unsupported field type `{fty}`")
 
         for fn_name in fn_names:
+            if fn_name in _INTERPRETER_INTRINSICS:
+                raise CodegenUnsupported(f"string intrinsic `{fn_name}`")
             fn = self.r.fns[fn_name]
             if fn.type_params or fn.row_params:
                 raise CodegenUnsupported(f"generic function `{fn.name}`")
@@ -191,6 +198,9 @@ class CCodeGen:
             raise CodegenUnsupported("enum types")
         if isinstance(e, a.TupleLit):
             raise CodegenUnsupported("tuple values")
+        if isinstance(e, a.IntLit):
+            if e.value < _INT64_MIN or e.value > _INT64_MAX:
+                raise CodegenUnsupported("integer literal outside 64-bit signed range")
         for child in _children(e):
             self._check_expr_supported(child)
 
@@ -292,19 +302,21 @@ class CCodeGen:
             else:
                 self.emit(f"(void)({self._gen_expr(st)});")
         if block.tail is None:
-            return "0"
+            return "((nova_int)0)"
         return self._gen_expr(block.tail)
 
     def _gen_expr(self, e) -> str:
         if isinstance(e, a.IntLit):
-            return str(e.value)
+            if e.value == _INT64_MIN:
+                return "((nova_int)INT64_MIN)"
+            return f"((nova_int)INT64_C({e.value}))"
         if isinstance(e, a.BoolLit):
             return "true" if e.value else "false"
         if isinstance(e, a.StrLit):
             escaped = e.value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
             return f'"{escaped}"'
         if isinstance(e, a.UnitLit):
-            return "0"
+            return "((nova_int)0)"
         if isinstance(e, a.Var):
             return e.name
         if isinstance(e, a.Unary):
