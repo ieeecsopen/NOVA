@@ -1,0 +1,466 @@
+{
+  "benchmark": "nova-zero-cost-capability-effect-erasure",
+  "environment": {
+    "os": "macOS-27.2.1-arm64-arm-64bit",
+    "arch": "arm64",
+    "cpu": "Apple M5",
+    "python": "3.11.15",
+    "clang": "Apple clang version 21.0.0 (clang-2100.0.123.102)",
+    "git_commit": "0622cb0",
+    "git_dirty": false,
+    "source_hashes": {
+      "codegen_c_sha256": "3a110064c66b167b",
+      "workloads_sha256": "3c49c29cff20f00f"
+    }
+  },
+  "config": {
+    "tier_a_repeats": 7,
+    "tier_b_interp_repeats": 3,
+    "warmup_runs": 1,
+    "opt_level": "-O2"
+  },
+  "negative_control": {
+    "file": "benchmarks/erasure/workloads/negative_control_launder.nova",
+    "rejected_statically": true,
+    "diagnostic_code": "E0201",
+    "check_cli_ms": 213.67,
+    "diagnostic_excerpt": "error[E0201]: function declares no effects but performs {Clock}\n --> benchmarks/erasure/workloads/negative_control_launder.nova:5:4\n  |\n5 | fn fib_hidden_effect(n: Int, c: Clock) -> Int {\n  |    ^^^^^^^^^^^^^^^^^ declared row is {}\n --> benchmarks/erasure/workloads/negative_control_launder.nova:5:30\n  |\n5 | fn fib_hidden_effect(n: Int, c: Clock) -> Int {\n  |                              -------- capability enters here\n  = note: inferred row is {Clock}, declared row is {}"
+  },
+  "tier_a_zero_cost_erasure": [
+    {
+      "id": "fib_recursive",
+      "label": "Recursive Fibonacci",
+      "scale": "fib(38) \u2014 126.5M calls",
+      "nova_pure": {
+        "build_clean_ms": 627.55,
+        "binary_bytes": 33528,
+        "backend": "native-c",
+        "median_ms": 138.33,
+        "min_ms": 115.55,
+        "max_ms": 252.2,
+        "stdev_ms": 46.95,
+        "samples_ms": [
+          138.96,
+          131.76,
+          115.55,
+          138.33,
+          154.97,
+          252.2,
+          118.69
+        ]
+      },
+      "nova_cap": {
+        "build_clean_ms": 263.88,
+        "binary_bytes": 33544,
+        "backend": "native-c",
+        "median_ms": 113.96,
+        "min_ms": 112.72,
+        "max_ms": 115.11,
+        "stdev_ms": 0.74,
+        "samples_ms": [
+          113.75,
+          113.96,
+          112.72,
+          113.46,
+          114.37,
+          114.07,
+          115.11
+        ]
+      },
+      "handwritten_c99": {
+        "build_ms": 66.05,
+        "binary_bytes": 33472,
+        "median_ms": 115.84,
+        "min_ms": 115.52,
+        "max_ms": 136.95,
+        "stdev_ms": 7.87,
+        "samples_ms": [
+          136.95,
+          115.66,
+          115.81,
+          115.84,
+          116.46,
+          115.52,
+          118.46
+        ]
+      },
+      "cap_vs_pure_delta_pct": -17.62,
+      "cap_vs_c99_ratio": 0.984,
+      "pure_vs_c99_ratio": 1.194
+    },
+    {
+      "id": "prime_count",
+      "label": "Prime Counter (Trial Div)",
+      "scale": "N = 1,000,000 (78,498 primes)",
+      "nova_pure": {
+        "build_clean_ms": 283.25,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 81.4,
+        "min_ms": 80.05,
+        "max_ms": 82.93,
+        "stdev_ms": 1.08,
+        "samples_ms": [
+          82.93,
+          82.83,
+          81.86,
+          81.4,
+          81.23,
+          80.05,
+          80.59
+        ]
+      },
+      "nova_cap": {
+        "build_clean_ms": 257.04,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 81.55,
+        "min_ms": 79.28,
+        "max_ms": 111.18,
+        "stdev_ms": 11.44,
+        "samples_ms": [
+          82.88,
+          81.35,
+          81.73,
+          79.28,
+          79.71,
+          111.18,
+          81.55
+        ]
+      },
+      "handwritten_c99": {
+        "build_ms": 68.13,
+        "binary_bytes": 33456,
+        "median_ms": 89.68,
+        "min_ms": 89.09,
+        "max_ms": 90.42,
+        "stdev_ms": 0.5,
+        "samples_ms": [
+          89.44,
+          90.35,
+          90.42,
+          89.68,
+          89.09,
+          89.35,
+          89.88
+        ]
+      },
+      "cap_vs_pure_delta_pct": 0.18,
+      "cap_vs_c99_ratio": 0.909,
+      "pure_vs_c99_ratio": 0.908
+    },
+    {
+      "id": "collatz_sum",
+      "label": "Collatz Stopping-Time Sum",
+      "scale": "N = 800,000 (103.3M steps)",
+      "nova_pure": {
+        "build_clean_ms": 257.81,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 154.42,
+        "min_ms": 152.38,
+        "max_ms": 209.15,
+        "stdev_ms": 20.64,
+        "samples_ms": [
+          153.9,
+          167.87,
+          156.0,
+          152.38,
+          153.54,
+          154.42,
+          209.15
+        ]
+      },
+      "nova_cap": {
+        "build_clean_ms": 282.91,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 157.97,
+        "min_ms": 151.37,
+        "max_ms": 176.34,
+        "stdev_ms": 9.3,
+        "samples_ms": [
+          151.58,
+          164.4,
+          166.24,
+          157.97,
+          153.31,
+          176.34,
+          151.37
+        ]
+      },
+      "handwritten_c99": {
+        "build_ms": 66.64,
+        "binary_bytes": 33456,
+        "median_ms": 150.76,
+        "min_ms": 150.34,
+        "max_ms": 151.69,
+        "stdev_ms": 0.57,
+        "samples_ms": [
+          151.69,
+          150.35,
+          150.34,
+          150.76,
+          150.99,
+          150.47,
+          151.61
+        ]
+      },
+      "cap_vs_pure_delta_pct": 2.3,
+      "cap_vs_c99_ratio": 1.048,
+      "pure_vs_c99_ratio": 1.024
+    },
+    {
+      "id": "struct_sim",
+      "label": "Value-Struct Simulation",
+      "scale": "50,000,000 4-field Body steps",
+      "nova_pure": {
+        "build_clean_ms": 312.84,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 125.4,
+        "min_ms": 124.74,
+        "max_ms": 132.61,
+        "stdev_ms": 2.8,
+        "samples_ms": [
+          124.97,
+          124.74,
+          125.02,
+          125.4,
+          125.64,
+          126.9,
+          132.61
+        ]
+      },
+      "nova_cap": {
+        "build_clean_ms": 272.49,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 126.73,
+        "min_ms": 125.62,
+        "max_ms": 154.22,
+        "stdev_ms": 10.51,
+        "samples_ms": [
+          127.02,
+          126.16,
+          126.23,
+          126.73,
+          126.96,
+          125.62,
+          154.22
+        ]
+      },
+      "handwritten_c99": {
+        "build_ms": 68.66,
+        "binary_bytes": 33456,
+        "median_ms": 124.79,
+        "min_ms": 119.63,
+        "max_ms": 137.61,
+        "stdev_ms": 6.16,
+        "samples_ms": [
+          119.63,
+          125.29,
+          123.26,
+          123.19,
+          137.61,
+          132.07,
+          124.79
+        ]
+      },
+      "cap_vs_pure_delta_pct": 1.06,
+      "cap_vs_c99_ratio": 1.016,
+      "pure_vs_c99_ratio": 1.005
+    }
+  ],
+  "tier_b_interpreter_vs_native": [
+    {
+      "id": "interp_fib",
+      "label": "Recursive Fibonacci (cap)",
+      "scale": "fib(23)",
+      "file": "benchmarks/erasure/workloads/interp_fib.nova",
+      "native_c": {
+        "build_clean_ms": 271.49,
+        "binary_bytes": 33544,
+        "backend": "native-c",
+        "median_ms": 7.05,
+        "min_ms": 4.95,
+        "max_ms": 8.61,
+        "stdev_ms": 1.4,
+        "samples_ms": [
+          8.27,
+          8.61,
+          7.05,
+          5.22,
+          7.35,
+          4.95,
+          6.82
+        ]
+      },
+      "interpreter_cli": {
+        "median_ms": 670.71,
+        "min_ms": 592.54,
+        "max_ms": 769.4,
+        "stdev_ms": 88.63,
+        "samples_ms": [
+          769.4,
+          670.71,
+          592.54
+        ]
+      },
+      "interpreter_eval_only": {
+        "check_in_process_ms": 2.57,
+        "median_ms": 391.69,
+        "min_ms": 366.11,
+        "samples_ms": [
+          394.35,
+          366.11,
+          391.69
+        ]
+      },
+      "speedup_vs_cli_x": 95.1,
+      "speedup_vs_eval_x": 55.6
+    },
+    {
+      "id": "interp_prime",
+      "label": "Prime Counter (cap)",
+      "scale": "N = 4,000",
+      "file": "benchmarks/erasure/workloads/interp_prime.nova",
+      "native_c": {
+        "build_clean_ms": 273.15,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 4.42,
+        "min_ms": 3.6,
+        "max_ms": 8.04,
+        "stdev_ms": 1.58,
+        "samples_ms": [
+          8.04,
+          5.75,
+          4.62,
+          4.42,
+          3.97,
+          3.69,
+          3.6
+        ]
+      },
+      "interpreter_cli": {
+        "median_ms": 318.76,
+        "min_ms": 314.67,
+        "max_ms": 322.6,
+        "stdev_ms": 3.97,
+        "samples_ms": [
+          322.6,
+          314.67,
+          318.76
+        ]
+      },
+      "interpreter_eval_only": {
+        "check_in_process_ms": 3.16,
+        "median_ms": 167.09,
+        "min_ms": 166.73,
+        "samples_ms": [
+          166.73,
+          167.09,
+          167.13
+        ]
+      },
+      "speedup_vs_cli_x": 72.1,
+      "speedup_vs_eval_x": 37.8
+    },
+    {
+      "id": "interp_collatz",
+      "label": "Collatz Sum (cap)",
+      "scale": "N = 4,000",
+      "file": "benchmarks/erasure/workloads/interp_collatz.nova",
+      "native_c": {
+        "build_clean_ms": 254.96,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 4.44,
+        "min_ms": 3.7,
+        "max_ms": 5.83,
+        "stdev_ms": 0.71,
+        "samples_ms": [
+          5.83,
+          4.44,
+          4.12,
+          4.95,
+          4.48,
+          3.99,
+          3.7
+        ]
+      },
+      "interpreter_cli": {
+        "median_ms": 1403.6,
+        "min_ms": 1384.62,
+        "max_ms": 1413.4,
+        "stdev_ms": 14.63,
+        "samples_ms": [
+          1413.4,
+          1403.6,
+          1384.62
+        ]
+      },
+      "interpreter_eval_only": {
+        "check_in_process_ms": 2.92,
+        "median_ms": 1216.12,
+        "min_ms": 1214.4,
+        "samples_ms": [
+          1233.94,
+          1214.4,
+          1216.12
+        ]
+      },
+      "speedup_vs_cli_x": 316.1,
+      "speedup_vs_eval_x": 273.9
+    },
+    {
+      "id": "interp_struct_sim",
+      "label": "Struct Simulation (cap)",
+      "scale": "50,000 steps",
+      "file": "benchmarks/erasure/workloads/interp_struct_sim.nova",
+      "native_c": {
+        "build_clean_ms": 307.07,
+        "binary_bytes": 33512,
+        "backend": "native-c",
+        "median_ms": 4.48,
+        "min_ms": 3.56,
+        "max_ms": 5.23,
+        "stdev_ms": 0.58,
+        "samples_ms": [
+          5.23,
+          3.88,
+          4.48,
+          4.71,
+          4.5,
+          3.84,
+          3.56
+        ]
+      },
+      "interpreter_cli": {
+        "median_ms": 760.66,
+        "min_ms": 757.48,
+        "max_ms": 768.7,
+        "stdev_ms": 5.78,
+        "samples_ms": [
+          757.48,
+          768.7,
+          760.66
+        ]
+      },
+      "interpreter_eval_only": {
+        "check_in_process_ms": 3.43,
+        "median_ms": 606.2,
+        "min_ms": 606.17,
+        "samples_ms": [
+          609.14,
+          606.2,
+          606.17
+        ]
+      },
+      "speedup_vs_cli_x": 169.8,
+      "speedup_vs_eval_x": 135.3
+    }
+  ],
+  "honesty_note": "Measures NOVA v0.2 first-order native C backend (clang -O2) vs handwritten C99 (clang -O2) and the reference tree-walking interpreter. Higher-order constructs (closures, enums, generics, List) remain interpreter-only (docs/known-issues.md C1)."
+}

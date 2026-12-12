@@ -19,6 +19,7 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from compiler.nova_compiler.codegen_c import CCodeGen, CodegenUnsupported  # noqa: E402
 from compiler.nova_compiler.fmt import format_code                   # noqa: E402
 from compiler.nova_compiler.lint import lint_file                    # noqa: E402
 from compiler.nova_compiler.pkg import add_dependency, is_semver     # noqa: E402
@@ -178,6 +179,78 @@ def test_cli_demo_is_explicitly_interpreter_backed():
     assert metrics is not None
     assert metrics.backend == "interpreter"
     assert "enum types" in metrics.fallback_reason
+
+
+def test_codegen_emits_c_for_first_order_hello():
+    """Unused prelude enums (std.list) must not block native C codegen."""
+    with open(os.path.join(EXAMPLES, "hello.nova"), encoding="utf-8") as fh:
+        unit = compile_source(fh.read(), os.path.join(EXAMPLES, "hello.nova"))
+    c_src = CCodeGen(unit.result).generate()
+    assert "static nova_int nova_fn_main" in c_src, c_src
+
+
+def test_codegen_rejects_prelude_string_intrinsics():
+    """Prelude string intrinsics have real semantics only in the interpreter."""
+    source = """fn main(rt: Runtime) -> Int ! {Runtime} {
+    if starts_with(trim("  hello  "), "he") {
+        rt.print("ok");
+        0
+    } else {
+        1
+    }
+}
+"""
+    unit = compile_source(source, "<string-intrinsic-test>")
+    try:
+        CCodeGen(unit.result).generate()
+        assert False, "expected CodegenUnsupported for prelude string intrinsics"
+    except CodegenUnsupported as exc:
+        assert "string intrinsic" in str(exc), str(exc)
+
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "probe.nova")
+        output = os.path.join(d, "probe")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(source)
+        compiler = NovaCompiler(cache_dir=os.path.join(d, ".nova_cache"))
+        success, message, metrics = compiler.build_file(
+            path, output_binary=output, force_clean=True)
+        assert success, message
+        assert metrics is not None
+        assert metrics.backend == "interpreter"
+        assert "string intrinsic" in metrics.fallback_reason
+        res = subprocess.run([output], capture_output=True, text=True)
+        assert res.returncode == 0, res.stderr
+
+
+def test_codegen_preserves_64bit_int_literals():
+    """Integer literals must carry 64-bit nova_int width before arithmetic."""
+    source = """fn main(rt: Runtime) -> Int {
+    let x = 1000000 * 1000000;
+    if x == 1000000000000 {
+        0
+    } else {
+        1
+    }
+}
+"""
+    unit = compile_source(source, "<int64-lit-test>")
+    c_src = CCodeGen(unit.result).generate()
+    assert "INT64_C(1000000)" in c_src, c_src
+    assert "INT64_C(1000000000000)" in c_src, c_src
+
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "int64.nova")
+        output = os.path.join(d, "int64_bin")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(source)
+        compiler = NovaCompiler(cache_dir=os.path.join(d, ".nova_cache"))
+        success, message, metrics = compiler.build_file(
+            path, output_binary=output, force_clean=True)
+        assert success, message
+        assert metrics is not None
+        res = subprocess.run([output], capture_output=True, text=True)
+        assert res.returncode == 0, (metrics.backend, res.stderr)
 
 
 # ----------------------------------------------------------------- lint

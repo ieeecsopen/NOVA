@@ -1,0 +1,23 @@
+// Zero-cost erasure benchmark (Tier A): Recursive Fibonacci — pure path.
+// Uses an opaque runtime zero from Clock::now() so clang -O2 cannot
+// constant-fold fib(38) at compile time.
+
+fn fib(n: Int) -> Int {
+    if n <= 1 {
+        n
+    } else {
+        fib(n - 1) + fib(n - 2)
+    }
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = fib(38 + zero);
+    if res == 39088169 {
+        0
+    } else {
+        1
+    }
+}

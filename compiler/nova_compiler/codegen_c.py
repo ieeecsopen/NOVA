@@ -82,6 +82,11 @@ static inline nova_string nova_str_concat(nova_string s1, nova_string s2) {
 
 _SUPPORTED_TYPES = {"Int", "Bool", "String", "Unit"}
 _SUPPORTED_CAPS = {"Runtime", "Clock"}
+# Prelude string intrinsics have placeholder bodies in std/prelude.nova and
+# real implementations only in the reference interpreter (verifier/refspec/eval.py).
+_INTERPRETER_INTRINSICS = {"trim", "starts_with", "ends_with", "split"}
+_INT64_MIN = -(1 << 63)
+_INT64_MAX = (1 << 63) - 1
 
 
 class CCodeGen:
@@ -92,15 +97,93 @@ class CCodeGen:
         self._tmp = 0
 
     # -------------------------------------------------------- feasibility
-    def ensure_supported(self) -> None:
-        if self.r.enums:
+    def _reachable(self) -> tuple[list[str], list[str]]:
+        """Collect functions and structs reachable from `main` (ignoring
+        unused prelude/std.list declarations such as `List` or `prepend`)."""
+        if "main" in self.r.fns:
+            work = ["main"]
+        else:
+            prelude_helpers = {
+                "trim", "starts_with", "ends_with", "split",
+                "empty", "prepend", "len", "append", "sum",
+            }
+            work = [n for n in self.r.fns if n not in prelude_helpers]
+
+        seen_fns: set[str] = set()
+        fn_order: list[str] = []
+        while work:
+            name = work.pop(0)
+            if name in seen_fns or name not in self.r.fns:
+                continue
+            seen_fns.add(name)
+            fn_order.append(name)
+            decl = self.r.fns[name].decl
+            for callee in _called_names(decl.body):
+                if callee in self.r.fns and callee not in seen_fns:
+                    work.append(callee)
+
+        # Keep original declaration order for deterministic C output.
+        ordered_fns = [n for n in self.r.fns if n in seen_fns]
+
+        seen_structs: set[str] = set()
+        struct_work: list[str] = []
+        for fn_name in ordered_fns:
+            fn = self.r.fns[fn_name]
+            for ty_name in _fn_referenced_types(fn.decl):
+                if ty_name in self.r.structs and ty_name not in seen_structs:
+                    struct_work.append(ty_name)
+            for sname in _expr_struct_names(fn.decl.body):
+                if sname in self.r.structs and sname not in seen_structs:
+                    struct_work.append(sname)
+
+        while struct_work:
+            sname = struct_work.pop(0)
+            if sname in seen_structs or sname not in self.r.structs:
+                continue
+            seen_structs.add(sname)
+            for fty in self.r.structs[sname].fields.values():
+                base = str(fty).split("[")[0]
+                if base in self.r.structs and base not in seen_structs:
+                    struct_work.append(base)
+
+        ordered_structs = [n for n in self.r.structs if n in seen_structs]
+        return ordered_fns, ordered_structs
+
+    def ensure_supported(self) -> tuple[list[str], list[str]]:
+        user_enums = [e for e in self.r.enums if e != "List"]
+        if user_enums:
             raise CodegenUnsupported("enum types")
         if self.r.traits or self.r.impls:
             raise CodegenUnsupported("traits / impls")
-        for fn in self.r.fns.values():
+
+        fn_names, struct_names = self._reachable()
+        allowed_types = _SUPPORTED_TYPES | _SUPPORTED_CAPS | set(struct_names)
+
+        for sname in struct_names:
+            s = self.r.structs[sname]
+            if s.type_params:
+                raise CodegenUnsupported(f"generic struct `{s.name}`")
+            for fty in s.fields.values():
+                base = str(fty).split("[")[0]
+                if base in self.r.enums:
+                    raise CodegenUnsupported("enum types")
+                if base not in allowed_types:
+                    raise CodegenUnsupported(f"unsupported field type `{fty}`")
+
+        for fn_name in fn_names:
+            if fn_name in _INTERPRETER_INTRINSICS:
+                raise CodegenUnsupported(f"string intrinsic `{fn_name}`")
+            fn = self.r.fns[fn_name]
             if fn.type_params or fn.row_params:
                 raise CodegenUnsupported(f"generic function `{fn.name}`")
+            for ty_name in _fn_referenced_types(fn.decl):
+                if ty_name in self.r.enums:
+                    raise CodegenUnsupported("enum types")
+                if ty_name not in allowed_types:
+                    raise CodegenUnsupported(f"unsupported type `{ty_name}`")
             self._check_expr_supported(fn.decl.body)
+
+        return fn_names, struct_names
 
     def _check_expr_supported(self, e) -> None:
         if e is None:
@@ -112,9 +195,12 @@ class CCodeGen:
         if isinstance(e, a.For):
             raise CodegenUnsupported("`for` loops")
         if isinstance(e, a.EnumCtor):
-            raise CodegenUnsupported("enum constructors")
+            raise CodegenUnsupported("enum types")
         if isinstance(e, a.TupleLit):
             raise CodegenUnsupported("tuple values")
+        if isinstance(e, a.IntLit):
+            if e.value < _INT64_MIN or e.value > _INT64_MAX:
+                raise CodegenUnsupported("integer literal outside 64-bit signed range")
         for child in _children(e):
             self._check_expr_supported(child)
 
@@ -128,14 +214,17 @@ class CCodeGen:
 
     # ------------------------------------------------------------ codegen
     def generate(self) -> str:
-        self.ensure_supported()
+        fn_names, struct_names = self.ensure_supported()
         self.emit("// Generated by the NOVA native C backend (supported subset)")
         self.emit(RUNTIME_HEADER)
 
-        for s in self.r.structs.values():
+        for sname in struct_names:
+            s = self.r.structs[sname]
             self.emit(f"typedef struct nova_struct_{s.name} nova_struct_{s.name};")
-        self.emit()
-        for s in self.r.structs.values():
+        if struct_names:
+            self.emit()
+        for sname in struct_names:
+            s = self.r.structs[sname]
             self.emit(f"struct nova_struct_{s.name} {{")
             self.level += 1
             for fname, fty in s.fields.items():
@@ -145,12 +234,12 @@ class CCodeGen:
             self.emit()
 
         # Forward declarations first — fixes calls to functions defined later.
-        for fn in self.r.fns.values():
-            self.emit(self._signature(fn.decl) + ";")
+        for fn_name in fn_names:
+            self.emit(self._signature(self.r.fns[fn_name].decl) + ";")
         self.emit()
 
-        for fn in self.r.fns.values():
-            self._gen_function(fn.decl)
+        for fn_name in fn_names:
+            self._gen_function(self.r.fns[fn_name].decl)
 
         self.emit("int main(int argc, char** argv) {")
         self.level += 1
@@ -182,7 +271,7 @@ class CCodeGen:
             params = ", ".join(
                 f"{self._c_type(_type_name(p.ty))} {p.name}"
                 for p in decl.params)
-        return f"{ret} nova_fn_{decl.name}({params})"
+        return f"static {ret} nova_fn_{decl.name}({params})"
 
     def _gen_function(self, decl: a.FnDecl) -> None:
         self.emit(self._signature(decl) + " {")
@@ -213,19 +302,21 @@ class CCodeGen:
             else:
                 self.emit(f"(void)({self._gen_expr(st)});")
         if block.tail is None:
-            return "0"
+            return "((nova_int)0)"
         return self._gen_expr(block.tail)
 
     def _gen_expr(self, e) -> str:
         if isinstance(e, a.IntLit):
-            return str(e.value)
+            if e.value == _INT64_MIN:
+                return "((nova_int)INT64_MIN)"
+            return f"((nova_int)INT64_C({e.value}))"
         if isinstance(e, a.BoolLit):
             return "true" if e.value else "false"
         if isinstance(e, a.StrLit):
             escaped = e.value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
             return f'"{escaped}"'
         if isinstance(e, a.UnitLit):
-            return "0"
+            return "((nova_int)0)"
         if isinstance(e, a.Var):
             return e.name
         if isinstance(e, a.Unary):
@@ -276,6 +367,43 @@ class CCodeGen:
 
 def _type_name(te) -> str:
     return getattr(te, "name", "Int") if te is not None else "Int"
+
+
+def _iter_type_names(te):
+    if te is None:
+        return
+    if isinstance(te, a.TName):
+        yield te.name
+        for arg in te.args:
+            yield from _iter_type_names(arg)
+    elif isinstance(te, a.TFunExpr):
+        yield "<function>"
+    elif isinstance(te, a.TTupleExpr):
+        yield "<tuple>"
+
+
+def _fn_referenced_types(decl: a.FnDecl):
+    for p in decl.params:
+        yield from _iter_type_names(p.ty)
+    yield from _iter_type_names(decl.ret)
+
+
+def _called_names(e):
+    if e is None:
+        return
+    if isinstance(e, a.Call) and isinstance(e.callee, a.Var):
+        yield e.callee.name
+    for child in _children(e):
+        yield from _called_names(child)
+
+
+def _expr_struct_names(e):
+    if e is None:
+        return
+    if isinstance(e, a.StructLit):
+        yield e.name
+    for child in _children(e):
+        yield from _expr_struct_names(child)
 
 
 def _children(e):

@@ -1,0 +1,50 @@
+// Zero-cost erasure benchmark (Tier A): Trial-division prime counter — capability-tracked path.
+// Threads `Clock` capability and `! {Clock}` effect row through every `is_prime_cap` call.
+
+fn is_prime_cap(n: Int, c: Clock) -> Bool ! {Clock} {
+    if n < 0 {
+        c.now() > 0
+    } else {
+        if n < 2 {
+            false
+        } else {
+            let mut d = 2;
+            let mut prime = true;
+            while d * d <= n && prime {
+                if n - (n / d) * d == 0 {
+                    prime = false;
+                } else {
+                    ()
+                }
+                d = d + 1;
+            }
+            prime
+        }
+    }
+}
+
+fn count_primes_cap(limit: Int, c: Clock) -> Int ! {Clock} {
+    let mut n = 2;
+    let mut count = 0;
+    while n <= limit {
+        if is_prime_cap(n, c) {
+            count = count + 1;
+        } else {
+            ()
+        }
+        n = n + 1;
+    }
+    count
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = count_primes_cap(1000000 + zero, c);
+    if res == 78498 {
+        0
+    } else {
+        1
+    }
+}

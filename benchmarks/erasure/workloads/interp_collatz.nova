@@ -1,0 +1,42 @@
+// Tier B (Interpreter vs Native): Capability-tracked Collatz sum (limit = 4,000).
+
+fn collatz_steps_cap(start: Int, c: Clock) -> Int ! {Clock} {
+    if start < 0 {
+        c.now()
+    } else {
+        let mut x = start;
+        let mut steps = 0;
+        while x > 1 {
+            let half = x / 2;
+            if x - half * 2 == 0 {
+                x = half;
+            } else {
+                x = 3 * x + 1;
+            }
+            steps = steps + 1;
+        }
+        steps
+    }
+}
+
+fn collatz_sum_cap(limit: Int, c: Clock) -> Int ! {Clock} {
+    let mut n = 1;
+    let mut total = 0;
+    while n <= limit {
+        total = total + collatz_steps_cap(n, c);
+        n = n + 1;
+    }
+    total
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = collatz_sum_cap(4000 + zero, c);
+    if res == 299275 {
+        0
+    } else {
+        1
+    }
+}

@@ -1,0 +1,25 @@
+// Tier B (Interpreter vs Native): Capability-tracked recursive Fibonacci (n = 23).
+
+fn fib_cap(n: Int, c: Clock) -> Int ! {Clock} {
+    if n < 0 {
+        c.now()
+    } else {
+        if n <= 1 {
+            n
+        } else {
+            fib_cap(n - 1, c) + fib_cap(n - 2, c)
+        }
+    }
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = fib_cap(23 + zero, c);
+    if res == 28657 {
+        0
+    } else {
+        1
+    }
+}
