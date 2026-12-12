@@ -1,0 +1,45 @@
+// Zero-cost erasure benchmark (Tier A): Trial-division prime counter — pure path.
+
+fn is_prime(n: Int) -> Bool {
+    if n < 2 {
+        false
+    } else {
+        let mut d = 2;
+        let mut prime = true;
+        while d * d <= n && prime {
+            if n - (n / d) * d == 0 {
+                prime = false;
+            } else {
+                ()
+            }
+            d = d + 1;
+        }
+        prime
+    }
+}
+
+fn count_primes(limit: Int) -> Int {
+    let mut n = 2;
+    let mut count = 0;
+    while n <= limit {
+        if is_prime(n) {
+            count = count + 1;
+        } else {
+            ()
+        }
+        n = n + 1;
+    }
+    count
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = count_primes(1000000 + zero);
+    if res == 78498 {
+        0
+    } else {
+        1
+    }
+}

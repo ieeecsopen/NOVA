@@ -1,0 +1,38 @@
+// Zero-cost erasure benchmark (Tier A): Collatz stopping-time sum — pure path.
+
+fn collatz_steps(start: Int) -> Int {
+    let mut x = start;
+    let mut steps = 0;
+    while x > 1 {
+        let half = x / 2;
+        if x - half * 2 == 0 {
+            x = half;
+        } else {
+            x = 3 * x + 1;
+        }
+        steps = steps + 1;
+    }
+    steps
+}
+
+fn collatz_sum(limit: Int) -> Int {
+    let mut n = 1;
+    let mut total = 0;
+    while n <= limit {
+        total = total + collatz_steps(n);
+        n = n + 1;
+    }
+    total
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = collatz_sum(800000 + zero);
+    if res == 103275369 {
+        0
+    } else {
+        1
+    }
+}

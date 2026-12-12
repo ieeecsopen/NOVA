@@ -19,6 +19,29 @@ today, on the real example programs:
 
 Results are written to `results.json`.
 
+### Zero-Cost Capability & Effect Erasure (`erasure_bench.py`)
+
+```bash
+python3 benchmarks/erasure_bench.py            # human-readable + writes report
+python3 benchmarks/erasure_bench.py --json     # machine-readable
+```
+
+Tests RFC 0001 §9 empirically on NOVA's **first-order native C backend**
+(`Int`, `Bool`, `String`, `struct`, `while`, `let mut`, `Runtime`, `Clock`,
+compiled via `clang -O2`):
+
+1. **Static authority gate (negative control):** confirms omitting `! {Clock}`
+   is statically rejected with `E0201` before any C code is generated.
+2. **Tier A (Zero-cost erasure):** compares Pure NOVA (`! {}`) vs.
+   Capability-Tracked NOVA (`! {Clock}`) vs. equivalent handwritten C99
+   (`clang -O2`) across 4 non-constant-foldable workloads.
+3. **Tier B (Interpreter vs. native C backend):** runs the exact same
+   capability-tracked `.nova` source via `nova run`, pure in-process
+   interpreter evaluation, and `nova build` native binary.
+
+Results are written to `erasure_results.json` and summarized in
+[ERASURE_REPORT.md](ERASURE_REPORT.md).
+
 ## What this is NOT
 
 **There is no cross-language comparison here, and any earlier table

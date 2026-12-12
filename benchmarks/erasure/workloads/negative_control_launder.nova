@@ -1,0 +1,20 @@
+// Negative control: identical to fib_cap.nova, except `! {Clock}` is omitted.
+// NOVA's effect checker MUST reject this statically before any C code is generated,
+// proving zero-cost erasure happens *after* static enforcement, not by skipping checks.
+
+fn fib_hidden_effect(n: Int, c: Clock) -> Int {
+    if n < 0 {
+        c.now()
+    } else {
+        if n <= 1 {
+            n
+        } else {
+            fib_hidden_effect(n - 1, c) + fib_hidden_effect(n - 2, c)
+        }
+    }
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    fib_hidden_effect(10, c)
+}

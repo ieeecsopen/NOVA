@@ -1,0 +1,61 @@
+// Zero-cost erasure benchmark (Tier A): Value-type struct simulation — pure path.
+// Runs 50,000,000 struct transitions of a 4-field Body record.
+
+struct Body {
+    x: Int,
+    y: Int,
+    vx: Int,
+    vy: Int,
+}
+
+fn step(b: Body) -> Body {
+    let mut nx = b.x + b.vx;
+    let mut ny = b.y + b.vy;
+    let mut nvx = b.vx;
+    let mut nvy = b.vy;
+    if nx >= 100000 {
+        nx = nx - 100000;
+        nvx = nvx + 1;
+    } else {
+        ()
+    }
+    if ny >= 100000 {
+        ny = ny - 100000;
+        nvy = nvy + 1;
+    } else {
+        ()
+    }
+    if nvx > 97 {
+        nvx = 3;
+    } else {
+        ()
+    }
+    if nvy > 89 {
+        nvy = 5;
+    } else {
+        ()
+    }
+    Body { x: nx, y: ny, vx: nvx, vy: nvy }
+}
+
+fn run_sim(steps: Int) -> Int {
+    let mut b = Body { x: 1, y: 2, vx: 3, vy: 5 };
+    let mut i = 0;
+    while i < steps {
+        b = step(b);
+        i = i + 1;
+    }
+    b.x + b.y + b.vx + b.vy
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = run_sim(50000000 + zero);
+    if res == 154567 {
+        0
+    } else {
+        1
+    }
+}

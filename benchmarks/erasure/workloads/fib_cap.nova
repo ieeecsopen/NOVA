@@ -1,0 +1,28 @@
+// Zero-cost erasure benchmark (Tier A): Recursive Fibonacci — capability-tracked path.
+// Threads an explicit `Clock` capability token and `! {Clock}` effect row
+// through all 126,491,971 recursive calls. The guarded `n < 0` branch forces
+// `Clock` into the static effect row without executing a syscall in the hot path.
+
+fn fib_cap(n: Int, c: Clock) -> Int ! {Clock} {
+    if n <= 1 {
+        if n < 0 {
+            c.now()
+        } else {
+            n
+        }
+    } else {
+        fib_cap(n - 1, c) + fib_cap(n - 2, c)
+    }
+}
+
+fn main(rt: Runtime) -> Int ! {Runtime, Clock} {
+    let c = rt.clock();
+    let t0 = c.now();
+    let zero = if t0 < 0 { 1 } else { 0 };
+    let res = fib_cap(38 + zero, c);
+    if res == 39088169 {
+        0
+    } else {
+        1
+    }
+}
